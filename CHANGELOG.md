@@ -2,6 +2,13 @@
 
 All notable changes to DroneVisualizer. Dates are UTC.
 
+## 1.1.16 — 2026-12-02
+
+- **A stuck connection to Telegram recovers by itself.** After 3 network
+  failures in a row the t.me client is replaced: its kept-alive connections
+  had gone dead and every fetch timed out for hours, until the add-on was
+  restarted. Fetch warnings now name the error (a timeout's message is empty).
+
 ## 1.1.15 — 2026-10-30
 
 - **Missiles leave the map sooner than drones.** A ballistic threat lives

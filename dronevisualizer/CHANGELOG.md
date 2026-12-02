@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.16
+
+A stuck connection to Telegram recovers by itself (new connection after 3
+failures in a row) instead of timing out until a restart; fetch warnings name
+the error.
+
 ## 1.1.15
 
 Missiles leave the map sooner than drones: ballistic 7 min, cruise / guided

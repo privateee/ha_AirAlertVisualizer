@@ -122,19 +122,38 @@ def _parse_page(html_text: str, channel: str) -> list[RawPost]:
     return posts
 
 
+# This many network failures in a row (timeouts, refused, reset) and the
+# client is replaced: its pooled keep-alive connections can go dead without
+# being closed, and then every request just times out until a restart.
+RESET_AFTER_FAILURES = 3
+
+
 class TmeWebSource(Source):
     def __init__(self, cfg: Config):
+        self._cfg = cfg
         self._delay = cfg.sources.request_delay
-        self._client = httpx.AsyncClient(
+        self._client = self._new_client()
+        self._failures = 0
+        self._last_request = 0.0
+
+    def _new_client(self) -> httpx.AsyncClient:
+        return httpx.AsyncClient(
             headers={
-                "User-Agent": cfg.sources.user_agent,
+                "User-Agent": self._cfg.sources.user_agent,
                 "Accept-Language": "uk,ru;q=0.9,en;q=0.8",
             },
-            timeout=cfg.sources.request_timeout,
+            timeout=self._cfg.sources.request_timeout,
             follow_redirects=True,
             verify=_ssl_context(),
         )
-        self._last_request = 0.0
+
+    async def _reset_client(self) -> None:
+        old, self._client = self._client, self._new_client()
+        self._failures = 0
+        try:
+            await old.aclose()
+        except Exception:  # noqa: BLE001 - a dead pool may not close cleanly
+            pass
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -144,8 +163,18 @@ class TmeWebSource(Source):
         wait = self._delay - (now - self._last_request)
         if wait > 0:
             await asyncio.sleep(wait)
-        resp = await self._client.get(url, params=params)
+        try:
+            resp = await self._client.get(url, params=params)
+        except httpx.TransportError:
+            self._last_request = time.monotonic()
+            self._failures += 1
+            if self._failures >= RESET_AFTER_FAILURES:
+                log.warning("%d network failures in a row - opening a new connection to t.me",
+                            self._failures)
+                await self._reset_client()
+            raise
         self._last_request = time.monotonic()
+        self._failures = 0
         resp.raise_for_status()
         return resp.text
 
@@ -154,7 +183,9 @@ class TmeWebSource(Source):
         try:
             body = await self._get(_BASE.format(channel=channel), params=params)
         except httpx.HTTPError as exc:
-            log.warning("fetch failed for %s (before=%s): %s", channel, before, exc)
+            # a timeout's message is empty: name the error type too
+            log.warning("fetch failed for %s (before=%s): %s %s", channel, before,
+                        type(exc).__name__, exc)
             return []
         return _parse_page(body, channel)
 
