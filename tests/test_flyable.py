@@ -39,5 +39,7 @@ def test_life_holds_then_fades_then_ends():
     assert 0 < threat_life("drone", "moving", 18) < 1
     assert threat_life("drone", "moving", 25) == 0.0
     assert threat_life("drone", "circling", 25) > 0
-    assert threat_life("cruise", "moving", 60) > 0
+    assert threat_life("cruise", "moving", 15) > 0          # 20 min, less than a drone
+    assert threat_life("cruise", "moving", 20) == 0.0
+    assert threat_life("ballistic", "moving", 7) == 0.0     # launch to hit is ~5 min
     assert threat_life("drone", "impact", 6) == 0.0
